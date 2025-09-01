@@ -141,7 +141,14 @@ TU_ATTR_ALWAYS_INLINE static inline void osal_spin_lock(osal_spinlock_t *ctx, bo
       (void) ctx;
       return; // single core MCU does not need to lock in ISR
     }
-    *ctx = taskENTER_CRITICAL_FROM_ISR();
+  /* Use port-level interrupt mask API when available in FreeRTOS distribution
+     because some FreeRTOS versions define taskENTER/EXIT macros with
+     different arity which causes preprocessor mismatches. */
+#if defined(portSET_INTERRUPT_MASK_FROM_ISR)
+  *ctx = portSET_INTERRUPT_MASK_FROM_ISR();
+#else
+  *ctx = taskENTER_CRITICAL_FROM_ISR();
+#endif
   } else {
     taskENTER_CRITICAL();
   }
@@ -153,7 +160,13 @@ TU_ATTR_ALWAYS_INLINE static inline void osal_spin_unlock(osal_spinlock_t *ctx, 
       (void) ctx;
       return; // single core MCU does not need to lock in ISR
     }
-    taskEXIT_CRITICAL_FROM_ISR(*ctx);
+  /* Restore interrupt mask using port API when available to match the
+     value returned by portSET_INTERRUPT_MASK_FROM_ISR(). */
+#if defined(portCLEAR_INTERRUPT_MASK_FROM_ISR)
+  portCLEAR_INTERRUPT_MASK_FROM_ISR(*ctx);
+#else
+  taskEXIT_CRITICAL_FROM_ISR(*ctx);
+#endif
   } else {
     taskEXIT_CRITICAL();
   }
